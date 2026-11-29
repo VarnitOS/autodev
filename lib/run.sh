@@ -16,6 +16,7 @@ cmd_run() {
   done
 
   require_claude
+  source "$AUTODEV_HOME/lib/notify.sh"
   repo_path=$(find_repo)
 
   [ -f "$repo_path/.autodev/TASKS.md" ]  || die "No TASKS.md found. Run 'autodev plan' first."
@@ -39,7 +40,12 @@ cmd_run() {
     ts=$(date '+%Y%m%d-%H%M%S')
     local log="$repo_path/.autodev/logs/iter-${ts}-${iter}.log"
 
-    header "=== Iteration $iter / $max_iter ==="
+    local iter_start
+    iter_start=$(date +%s)
+    local short_ts
+    short_ts=$(date '+%H:%M:%S')
+    echo ""
+    printf "%s ── iter %d/%d %s\n" "[$short_ts]" "$iter" "$max_iter" "$(printf '─%.0s' {1..40})"
 
     # Run one iteration via the /next-task slash command
     local output exit_code
@@ -47,9 +53,6 @@ cmd_run() {
     output=$(cd "$repo_path" && claude --print "/next-task" 2>&1 | tee "$log")
     exit_code=$?
     set -e
-
-    # Print the last few lines of Claude's output for visibility
-    echo "$output" | grep -E "^(TASK|AUTODEV_|ITERATION|BLOCKED|STATUS):" | head -10 || true
 
     # --- Parse stop conditions ---
 
@@ -81,17 +84,26 @@ cmd_run() {
 
     # Milestone complete
     if echo "$output" | grep -q "AUTODEV_STATUS: MILESTONE_COMPLETE\|STATUS: MILESTONE_COMPLETE"; then
-      local milestone_name
-      milestone_name=$(echo "$output" | grep "MILESTONE_COMPLETE" | sed 's/.*MILESTONE_COMPLETE: //' | head -1)
+      local milestone_display
+      milestone_display=$(echo "$output" | grep "MILESTONE_COMPLETE" \
+        | sed 's/.*MILESTONE_COMPLETE: //' | head -1)
+      local milestone_slug
+      milestone_slug=$(echo "$milestone_display" | tr '[:upper:]' '[:lower:]' \
+        | tr ' ' '-' | tr -cd '[:alnum:]-')
+
       echo ""
-      success "Milestone complete: $milestone_name"
+      printf "%s ══ MILESTONE complete: %s %s\n" \
+        "[$short_ts]" "$milestone_display" "$(printf '═%.0s' {1..30})"
+
+      # Single call — capture stdout for PR_URL extraction
+      local notify_out
+      notify_out=$(notify_milestone "$repo_path" "$milestone_slug" "$milestone_display" 2>/dev/null || true)
+      local pr_url
+      pr_url=$(echo "$notify_out" | grep "^PR_URL:" | sed 's/PR_URL: //' | head -1)
+      [ -n "$pr_url" ] && printf "%s PR:     %s\n" "[$short_ts]" "$pr_url"
+
       consecutive_blocked=0
-      if $until_milestone; then
-        info "--until-milestone set. Stopping after milestone."
-        _print_summary "$repo_path" "$iter" "$start_time"
-        break
-      fi
-      info "Continuing to next milestone..."
+      $until_milestone && { _print_summary "$repo_path" "$iter" "$start_time"; break; }
       continue
     fi
 
@@ -104,11 +116,7 @@ cmd_run() {
 
     # Normal completion
     if echo "$output" | grep -q "AUTODEV_STATUS: ITERATION_COMPLETE"; then
-      local task_name
-      task_name=$(echo "$output" | grep "AUTODEV_TASK:" | sed 's/AUTODEV_TASK: //' | head -1)
-      local result
-      result=$(echo "$output" | grep "AUTODEV_RESULT:" | sed 's/AUTODEV_RESULT: //' | head -1)
-      success "Iteration $iter done — $task_name ($result)"
+      _log_iteration "$iter" "$max_iter" "$short_ts" "$output" "$iter_start"
       consecutive_blocked=0
       continue
     fi
@@ -131,6 +139,24 @@ cmd_run() {
   echo ""
   info "Logs at: $repo_path/.autodev/logs/"
   info "Status:  autodev status"
+}
+
+_log_iteration() {
+  local iter="$1" max_iter="$2" ts="$3"
+  local task files tests commit result
+  task=$(echo "$4"   | grep "^AUTODEV_TASK:"   | sed 's/AUTODEV_TASK: //'   | head -1)
+  files=$(echo "$4"  | grep "^AUTODEV_FILES:"  | sed 's/AUTODEV_FILES: /'  | head -1)
+  tests=$(echo "$4"  | grep "^AUTODEV_TESTS:"  | sed 's/AUTODEV_TESTS: /'  | head -1)
+  commit=$(echo "$4" | grep "^AUTODEV_COMMIT:" | sed 's/AUTODEV_COMMIT: /' | head -1)
+  result=$(echo "$4" | grep "^AUTODEV_RESULT:" | sed 's/AUTODEV_RESULT: /' | head -1)
+
+  local elapsed=$(( $(date +%s) - $5 ))
+
+  printf "%-12s task:   %s\n"   "[$ts]" "${task:-unknown}"
+  [ -n "$files"  ] && printf "%-12s files:  %s\n"  "[$ts]" "$files"
+  [ -n "$tests"  ] && printf "%-12s tests:  %s\n"  "[$ts]" "$tests"
+  [ -n "$commit" ] && printf "%-12s commit: %s\n"  "[$ts]" "$commit"
+  printf "%-12s ✓ %s in %ds\n" "[$ts]" "${result:-done}" "$elapsed"
 }
 
 _append_progress() {
