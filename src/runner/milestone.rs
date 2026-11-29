@@ -119,4 +119,13 @@ mod tests {
         assert!(ms[0].tasks[0].blocked);
         assert!(ms[0].tasks[0].done);
     }
+
+    #[test]
+    fn heading_without_colon_does_not_panic() {
+        let mut f = NamedTempFile::new().unwrap();
+        f.write_all(b"## Milestone 2\n- [ ] Task A\n").unwrap();
+        let ms = parse_tasks(f.path()).unwrap();
+        assert_eq!(ms[0].number, 2);
+        assert_eq!(ms[0].name, "");
+    }
 }

@@ -185,9 +185,7 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
                         milestone_display: name.clone(),
                         base_branch: config.github.base_branch.clone(),
                     };
-                    // Runtime block_on for async notification in sync context
-                    let rt = tokio::runtime::Handle::current();
-                    let _ = rt.block_on(crate::notify::notify_milestone(&ctx, &config));
+                    let _ = crate::notify::notify_milestone(&ctx, &config).await;
 
                     if args.until_milestone {
                         println!("Stopping after milestone. {} iterations, {}",
