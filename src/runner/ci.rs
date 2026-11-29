@@ -5,5 +5,5 @@ pub fn is_ci() -> bool {
 }
 
 pub fn write_summary(_repo_path: &std::path::Path, _summary: &RunSummary) -> anyhow::Result<()> {
-    todo!("Task 14")
+    Ok(()) // stub until Task 14
 }

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Reads MOCK_CLAUDE_OUTPUT from env, prints it, exits with MOCK_CLAUDE_EXIT (default 0)
+printf '%s\n' "${MOCK_CLAUDE_OUTPUT:-AUTODEV_STATUS: DONE}"
+exit "${MOCK_CLAUDE_EXIT:-0}"
