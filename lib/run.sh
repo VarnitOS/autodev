@@ -151,11 +151,11 @@ cmd_run() {
 _log_iteration() {
   local iter="$1" max_iter="$2" ts="$3"
   local task files tests commit result
-  task=$(echo "$4"   | grep "^AUTODEV_TASK:"   | sed 's/AUTODEV_TASK: //'   | head -1)
-  files=$(echo "$4"  | grep "^AUTODEV_FILES:"  | sed 's/AUTODEV_FILES: //'  | head -1)
-  tests=$(echo "$4"  | grep "^AUTODEV_TESTS:"  | sed 's/AUTODEV_TESTS: //'  | head -1)
-  commit=$(echo "$4" | grep "^AUTODEV_COMMIT:" | sed 's/AUTODEV_COMMIT: //' | head -1)
-  result=$(echo "$4" | grep "^AUTODEV_RESULT:" | sed 's/AUTODEV_RESULT: //' | head -1)
+  task=$(echo "$4"   | grep "^AUTODEV_TASK:"   | sed 's/AUTODEV_TASK: //'   | head -1) || true
+  files=$(echo "$4"  | grep "^AUTODEV_FILES:"  | sed 's/AUTODEV_FILES: //'  | head -1) || true
+  tests=$(echo "$4"  | grep "^AUTODEV_TESTS:"  | sed 's/AUTODEV_TESTS: //'  | head -1) || true
+  commit=$(echo "$4" | grep "^AUTODEV_COMMIT:" | sed 's/AUTODEV_COMMIT: //' | head -1) || true
+  result=$(echo "$4" | grep "^AUTODEV_RESULT:" | sed 's/AUTODEV_RESULT: //' | head -1) || true
 
   local elapsed
   elapsed=$(( $(date +%s) - ${5} ))
