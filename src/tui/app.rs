@@ -12,11 +12,13 @@ pub struct App {
     pub milestones: Vec<MilestoneSummary>, pub iterations: Vec<IterationEntry>,
     pub cost: CostAccumulator, pub last_files: Vec<String>,
     pub last_tests: Option<String>, pub should_quit: bool, pub project_name: String,
+    pub pending_notifications: Vec<(String, String)>,
 }
 impl App {
     pub fn new(project_name: String, cost: CostAccumulator) -> Self {
         Self { milestones: vec![], iterations: vec![], cost, last_files: vec![],
-               last_tests: None, should_quit: false, project_name }
+               last_tests: None, should_quit: false, project_name,
+               pending_notifications: vec![] }
     }
     pub fn push_iteration(&mut self, entry: IterationEntry) { self.iterations.push(entry); }
     pub fn set_milestones(&mut self, ms: Vec<MilestoneSummary>) { self.milestones = ms; }

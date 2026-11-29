@@ -31,7 +31,7 @@ pub fn parse_tasks(tasks_path: &Path) -> anyhow::Result<Vec<Milestone>> {
             // rest is e.g. "2: persistence"
             let colon = rest.find(':').unwrap_or(rest.len());
             let number: u32 = rest[..colon].trim().parse().unwrap_or(0);
-            let name = rest[colon + 1..].trim().to_string();
+            let name = if colon < rest.len() { rest[colon + 1..].trim() } else { "" }.to_string();
             let slug = make_slug(&name);
             milestones.push(Milestone { number, name, slug, tasks: Vec::new() });
         } else if let Some(ms) = milestones.last_mut() {

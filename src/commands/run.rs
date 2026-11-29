@@ -95,8 +95,10 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
                     consecutive_blocked += 1;
                     (IterationEntryStatus::Blocked, consecutive_blocked >= 2)
                 }
-                IterationStatus::MilestoneComplete { .. } => {
+                IterationStatus::MilestoneComplete { ref name } => {
                     consecutive_blocked = 0;
+                    let slug = name.to_ascii_lowercase().replace(' ', "-");
+                    app.pending_notifications.push((slug, name.clone()));
                     (IterationEntryStatus::Done, until_milestone)
                 }
                 IterationStatus::NeedsHuman => (IterationEntryStatus::Blocked, true),
@@ -120,6 +122,18 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
             Ok(!should_break)
         })?;
 
+        done_count = app.iterations.iter()
+            .filter(|e| matches!(e.status, IterationEntryStatus::Done))
+            .count() as u32;
+        for (slug, display) in std::mem::take(&mut app.pending_notifications) {
+            let ctx = crate::notify::MilestoneContext {
+                repo_path: repo_path.to_path_buf(),
+                milestone_slug: slug,
+                milestone_display: display,
+                base_branch: config.github.base_branch.clone(),
+            };
+            let _ = crate::notify::notify_milestone(&ctx, &config).await;
+        }
         let final_cost = app.cost.total_cost();
         crate::runner::ci::write_summary(repo_path, &crate::runner::ci::RunSummary {
             iterations: iter,

@@ -1,4 +1,6 @@
 use std::path::Path;
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use crate::commands::run::RunArgs;
 use crate::config::Config;
@@ -35,6 +37,7 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
     let work_base = repo_path.join(".autodev-work");
     std::fs::create_dir_all(&work_base)?;
 
+    let merge_lock: Arc<Mutex<()>> = Arc::new(Mutex::new(()));
     let mut set: JoinSet<anyhow::Result<(String, bool)>> = JoinSet::new();
 
     for idx in &eligible {
@@ -64,9 +67,13 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
         let src_autodev = repo_path_buf.join(".autodev");
         let dst_autodev = worktree_path.join(".autodev");
         if src_autodev.exists() && !dst_autodev.exists() {
-            copy_dir_recursive(&src_autodev, &dst_autodev)?;
+            if let Err(e) = copy_dir_recursive(&src_autodev, &dst_autodev) {
+                eprintln!("Failed to copy .autodev/ for {}: {}", slug, e);
+                continue;
+            }
         }
 
+        let merge_lock_clone = merge_lock.clone();
         set.spawn(async move {
             let mut cost = CostAccumulator::new(get_pricing(&model_clone));
             let mut iter = 0u32;
@@ -95,7 +102,8 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
             println!("Milestone {} complete: {} iterations, {}",
                 slug, iter, format_cost(cost.total_cost()));
 
-            // Merge back
+            // Merge back — serialize across all parallel workers to avoid index.lock conflicts
+            let _merge_guard = merge_lock_clone.lock().await;
             let merge = std::process::Command::new("git")
                 .args(["merge", &branch_clone, "--no-ff",
                     "-m", &format!("autodev: merge {}", slug)])
