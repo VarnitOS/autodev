@@ -104,7 +104,7 @@ _create_pr() {
   fi
 
   # 1. Check remote exists
-  if ! git -C "$repo_path" remote get-url origin 2>/dev/null; then
+  if ! git -C "$repo_path" remote get-url origin >/dev/null 2>&1; then
     echo "WARNING: no git remote 'origin' — skipping PR creation" >&2
     return
   fi
@@ -117,7 +117,7 @@ _create_pr() {
 
   # 3. Check for existing PR
   local existing_url
-  existing_url=$(gh -C "$repo_path" pr list --head "$branch" --json url -q '.[0].url' 2>/dev/null || true)
+  existing_url=$((cd "$repo_path" && gh pr list --head "$branch" --json url -q '.[0].url' 2>/dev/null) || true)
   if [ -n "$existing_url" ]; then
     printf '%s\n' "$existing_url"
     return
@@ -174,11 +174,7 @@ $(cat "$review_file")
 
   # 6. Create PR
   local pr_url
-  pr_url=$(gh pr create \
-    --title "autodev: $milestone_display_name" \
-    --body "$body" \
-    --head "$branch" \
-    --base main 2>/dev/null) || true
+  pr_url=$((cd "$repo_path" && gh pr create --title "autodev: $milestone_display_name" --body "$body" --head "$branch" --base main) 2>/dev/null) || true
 
   # 7. Return URL
   if [ -n "$pr_url" ]; then
