@@ -61,4 +61,16 @@ mod tests {
             CostAccumulator::new(crate::cost::get_pricing("sonnet-4.6")));
         assert!(!app.should_quit);
     }
+
+    #[test]
+    fn pending_notifications_starts_empty_and_accumulates() {
+        let mut app = App::new("x".into(),
+            CostAccumulator::new(crate::cost::get_pricing("sonnet-4.6")));
+        assert!(app.pending_notifications.is_empty());
+        app.pending_notifications.push(("setup".into(), "Setup".into()));
+        app.pending_notifications.push(("auth".into(), "Auth".into()));
+        assert_eq!(app.pending_notifications.len(), 2);
+        assert_eq!(app.pending_notifications[0].0, "setup");
+        assert_eq!(app.pending_notifications[1].1, "Auth");
+    }
 }

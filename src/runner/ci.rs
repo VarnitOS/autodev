@@ -53,6 +53,21 @@ mod tests {
     }
 
     #[test]
+    fn write_summary_appends_markdown_table_to_github_step_summary() {
+        let dir = TempDir::new().unwrap();
+        let step_summary = dir.path().join("step_summary.md");
+        let summary = RunSummary { iterations: 7, tasks_complete: 4,
+            cost_estimate: "~$0.22".into() };
+        std::env::set_var("GITHUB_STEP_SUMMARY", step_summary.to_str().unwrap());
+        write_summary(dir.path(), &summary).unwrap();
+        std::env::remove_var("GITHUB_STEP_SUMMARY");
+        let text = std::fs::read_to_string(&step_summary).unwrap();
+        assert!(text.contains("| 7 |"), "table: {}", text);
+        assert!(text.contains("| 4 |"), "table: {}", text);
+        assert!(text.contains("~$0.22"), "table: {}", text);
+    }
+
+    #[test]
     fn is_ci_reads_env_var() {
         std::env::set_var("CI", "true");
         assert!(is_ci());

@@ -22,9 +22,26 @@ fn parallel_conflict_leaves_worktrees_in_place() {
             std::env::var("PATH").unwrap_or_default()))
         .current_dir(dir.path()).output().unwrap();
 
-    let wt = std::process::Command::new("git")
-        .args(["worktree", "list"]).current_dir(dir.path()).output().unwrap();
-    let wt_out = String::from_utf8_lossy(&wt.stdout);
-    // just assert no panic above — the parallel runner ran
-    let _ = (out, wt_out);
+    // Runner should exit cleanly (no panic, no ICE)
+    assert!(out.status.success(),
+        "parallel run failed\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn parallel_all_done_reports_no_eligible_milestones() {
+    let dir = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir(dir.path().join(".autodev")).unwrap();
+    std::fs::write(dir.path().join(".autodev/TASKS.md"),
+        "## Milestone 1: setup\n- [x] Task A\n").unwrap();
+
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_autodev"))
+        .args(["run", "--parallel"])
+        .env("CI", "true")
+        .current_dir(dir.path()).output().unwrap();
+
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("No eligible"), "output: {}", stdout);
 }
