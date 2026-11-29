@@ -28,21 +28,21 @@ _milestone_task_summary() {
   fi
 
   # Extract the section for the milestone and count tasks within it
-  local in_section=false
+  local in_section=0
   local done_count=0
   local total_count=0
 
   while IFS= read -r line; do
     # Detect section header matching the milestone slug
-    if echo "$line" | grep -qi "$milestone_slug"; then
-      in_section=true
+    if echo "$line" | grep -qiE "^## .*${milestone_slug}"; then
+      in_section=1
       continue
     fi
     # Stop at the next section header (## or # at start)
-    if $in_section && echo "$line" | grep -q "^##\? "; then
-      in_section=false
+    if [ "$in_section" -eq 1 ] && echo "$line" | grep -qE "^#+ "; then
+      in_section=0
     fi
-    if $in_section; then
+    if [ "$in_section" -eq 1 ]; then
       if echo "$line" | grep -q "^- \["; then
         total_count=$((total_count + 1))
         if echo "$line" | grep -q "^- \[x\]"; then
@@ -117,7 +117,7 @@ _create_pr() {
 
   # 3. Check for existing PR
   local existing_url
-  existing_url=$((cd "$repo_path" && gh pr list --head "$branch" --json url -q '.[0].url' 2>/dev/null) || true)
+  existing_url=$( (cd "$repo_path" && gh pr list --head "$branch" --json url -q '.[0].url' 2>/dev/null) || true)
   if [ -n "$existing_url" ]; then
     printf '%s\n' "$existing_url"
     return
@@ -174,7 +174,7 @@ $(cat "$review_file")
 
   # 6. Create PR
   local pr_url
-  pr_url=$((cd "$repo_path" && gh pr create --title "autodev: $milestone_display_name" --body "$body" --head "$branch" --base main) 2>/dev/null) || true
+  pr_url=$( (cd "$repo_path" && gh pr create --title "autodev: $milestone_display_name" --body "$body" --head "$branch" --base main) 2>/dev/null) || true
 
   # 7. Return URL
   if [ -n "$pr_url" ]; then
@@ -190,7 +190,7 @@ _notify_ntfy() {
   local body="$3"
 
   if [ "${AUTODEV_NOTIFY_DRY_RUN:-}" = "1" ]; then
-    printf 'DRY_RUN: would ntfy → %s****: %s\n' "${target:0:4}" "$title"
+    printf 'DRY_RUN: would ntfy → %s****: %s\n' "${target:0:4}" "$title" >&2
     return
   fi
 

@@ -87,6 +87,13 @@ cmd_run() {
       local milestone_display
       milestone_display=$(echo "$output" | grep "MILESTONE_COMPLETE" \
         | sed 's/.*MILESTONE_COMPLETE: //' | head -1)
+
+      if [ -z "$milestone_display" ]; then
+        warn "Could not parse milestone name from output"
+        consecutive_blocked=0
+        continue
+      fi
+
       local milestone_slug
       milestone_slug=$(echo "$milestone_display" | tr '[:upper:]' '[:lower:]' \
         | tr ' ' '-' | tr -cd '[:alnum:]-')
