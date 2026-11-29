@@ -110,6 +110,10 @@ EOF
     echo -e "\n# autodev runtime logs\n.autodev/logs/" >> "$gitignore"
     success "Added .autodev/logs/ to .gitignore"
   fi
+  if ! grep -q "notify\.env" "$gitignore" 2>/dev/null; then
+    echo ".autodev/notify.env" >> "$gitignore"
+    success "Added .autodev/notify.env to .gitignore"
+  fi
 
   # --- Git repo init ---
   if [ ! -d "$repo_path/.git" ]; then

@@ -16,6 +16,9 @@ case "$COMMAND" in
   run|resume)   source "$AUTODEV_HOME/lib/run.sh";    cmd_run    "$@" ;;
   status)       source "$AUTODEV_HOME/lib/status.sh"; cmd_status "$@" ;;
   pause)        echo "autodev paused. Run 'autodev run' to resume. State lives in .autodev/" ;;
+  setup-notifications) source "$AUTODEV_HOME/lib/notify.sh"
+                       source "$AUTODEV_HOME/lib/setup_notifications.sh"
+                       cmd_setup_notifications "$@" ;;
   help|--help|-h) usage; exit 0 ;;
   --version|-v) echo "autodev 1.0.0"; exit 0 ;;
   *)
