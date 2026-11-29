@@ -4,14 +4,19 @@
 
 ## Install
 
+**Homebrew (macOS/Linux):**
 ```bash
-git clone <this-repo> ~/autodev
-cd ~/autodev
-bash install.sh
-source ~/.zshrc   # or ~/.bashrc
+brew install varnitOS/tap/autodev
 ```
 
-Or use it directly without installing: `bash /path/to/autodev/bin/autodev <command>`
+**Cargo:**
+```bash
+cargo install autodev
+```
+
+**Pre-built binaries:** Download from [GitHub Releases](../../releases).
+
+**v1 bash CLI** (legacy): see `legacy/` for reference; `legacy/install.sh` installs the original shell scripts.
 
 ## Quick Start
 

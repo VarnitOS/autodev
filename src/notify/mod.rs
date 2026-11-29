@@ -57,20 +57,17 @@ pub async fn notify_milestone(ctx: &MilestoneContext, config: &Config) -> anyhow
 
     let pr_url = pr::create_or_find_pr(ctx).await.unwrap_or(None);
 
-    match notify_config.provider.as_str() {
-        "ntfy" => {
-            let body = {
-                let base = format!("{}{}", task_summary,
-                    pr_url.as_deref().map(|u| format!(" · PR: {}", u)).unwrap_or_default());
-                if base.len() > 200 { base[..200].to_string() } else { base }
-            };
-            ntfy::send_ntfy(
-                &notify_config.target,
-                &format!("autodev · {} ✅", ctx.milestone_display),
-                &body,
-            ).await?;
-        }
-        _ => {}
+    if notify_config.provider == "ntfy" {
+        let body = {
+            let base = format!("{}{}", task_summary,
+                pr_url.as_deref().map(|u| format!(" · PR: {}", u)).unwrap_or_default());
+            if base.len() > 200 { base[..200].to_string() } else { base }
+        };
+        ntfy::send_ntfy(
+            &notify_config.target,
+            &format!("autodev · {} ✅", ctx.milestone_display),
+            &body,
+        ).await?;
     }
 
     Ok(pr_url)

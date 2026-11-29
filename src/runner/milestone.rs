@@ -58,22 +58,18 @@ pub fn count_remaining(milestones: &[Milestone]) -> usize {
     milestones.iter().map(|m| m.total_count() - m.done_count()).sum()
 }
 
-const SAMPLE: &str = r#"# Tasks
-
-## Milestone 2: persistence
-- [x] Add storage module — Acceptance: writes to disk
-- [ ] Wire save_todos() — Acceptance: todos persist
-
-## Milestone 3: cli-commands
-- [ ] Add `todo add` — Acceptance: adds a todo
-- [ ] Add `todo list` — Acceptance: lists todos
-"#;
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
+
+    const SAMPLE: &str = "# Tasks\n\n## Milestone 2: persistence\n\
+        - [x] Add storage module — Acceptance: writes to disk\n\
+        - [ ] Wire save_todos() — Acceptance: todos persist\n\n\
+        ## Milestone 3: cli-commands\n\
+        - [ ] Add `todo add` — Acceptance: adds a todo\n\
+        - [ ] Add `todo list` — Acceptance: lists todos\n";
 
     fn sample() -> Vec<Milestone> {
         let mut f = NamedTempFile::new().unwrap();

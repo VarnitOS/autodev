@@ -21,7 +21,7 @@ pub fn render(frame: &mut Frame, app: &App) {
 }
 
 fn render_inner(frame: &mut Frame, app: &App, area: Rect) {
-    let ms_height = (app.milestones.len() as u16 + 2).max(3).min(10);
+    let ms_height = (app.milestones.len() as u16 + 2).clamp(3, 10);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([

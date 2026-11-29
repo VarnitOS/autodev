@@ -89,7 +89,6 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
                 IterationStatus::Complete => {
                     consecutive_blocked = 0;
                     consecutive_errors = 0;
-                    done_count += 1;
                     (IterationEntryStatus::Done, false)
                 }
                 IterationStatus::Blocked => {
@@ -98,7 +97,6 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
                 }
                 IterationStatus::MilestoneComplete { .. } => {
                     consecutive_blocked = 0;
-                    done_count += 1;
                     (IterationEntryStatus::Done, until_milestone)
                 }
                 IterationStatus::NeedsHuman => (IterationEntryStatus::Blocked, true),
