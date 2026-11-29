@@ -159,3 +159,31 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn copy_dir_recursive_copies_nested_files() {
+        let src = TempDir::new().unwrap();
+        std::fs::create_dir(src.path().join("sub")).unwrap();
+        std::fs::write(src.path().join("root.txt"), b"root").unwrap();
+        std::fs::write(src.path().join("sub/nested.txt"), b"nested").unwrap();
+
+        let dst = TempDir::new().unwrap();
+        copy_dir_recursive(src.path(), dst.path()).unwrap();
+
+        assert_eq!(std::fs::read(dst.path().join("root.txt")).unwrap(), b"root");
+        assert_eq!(std::fs::read(dst.path().join("sub/nested.txt")).unwrap(), b"nested");
+    }
+
+    #[test]
+    fn copy_dir_recursive_nonexistent_src_errors() {
+        let dst = TempDir::new().unwrap();
+        let err = copy_dir_recursive(std::path::Path::new("/nonexistent/src"), dst.path())
+            .unwrap_err();
+        assert!(!err.to_string().is_empty());
+    }
+}

@@ -141,4 +141,24 @@ mod tests {
         let body = build_pr_body(&big, "", "", "");
         assert!(body.len() <= 65536);
     }
+
+    #[test]
+    fn parse_github_remote_https_with_git_suffix() {
+        let (owner, repo) = parse_github_remote("https://github.com/acme/myrepo.git").unwrap();
+        assert_eq!(owner, "acme");
+        assert_eq!(repo, "myrepo");
+    }
+
+    #[test]
+    fn parse_github_remote_ssh_url() {
+        let (owner, repo) = parse_github_remote("git@github.com:acme/myrepo.git").unwrap();
+        assert_eq!(owner, "acme");
+        assert_eq!(repo, "myrepo");
+    }
+
+    #[test]
+    fn parse_github_remote_invalid_url_errors() {
+        let err = parse_github_remote("https://gitlab.com/acme/myrepo").unwrap_err();
+        assert!(err.to_string().contains("Cannot parse"), "{}", err);
+    }
 }

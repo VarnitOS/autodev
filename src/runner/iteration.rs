@@ -177,6 +177,47 @@ mod tests {
     }
 
     #[test]
+    fn parses_next_and_result_fields() {
+        let raw = "AUTODEV_STATUS: ITERATION_COMPLETE\n\
+                   AUTODEV_NEXT: implement save_todos\n\
+                   AUTODEV_RESULT: added 3 functions\n";
+        let out = parse(raw);
+        assert_eq!(out.next.as_deref(), Some("implement save_todos"));
+        assert_eq!(out.result.as_deref(), Some("added 3 functions"));
+    }
+
+    #[test]
+    fn milestone_complete_without_name_line_uses_empty_string() {
+        let raw = "AUTODEV_STATUS: MILESTONE_COMPLETE\n";
+        match parse(raw).status {
+            IterationStatus::MilestoneComplete { name } => assert_eq!(name, ""),
+            other => panic!("expected MilestoneComplete, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn nonzero_exit_rate_limit_via_quota() {
+        assert!(matches!(
+            parse_output("quota exceeded", 1, 0).status,
+            IterationStatus::RateLimit
+        ));
+    }
+
+    #[test]
+    fn nonzero_exit_rate_limit_via_429() {
+        assert!(matches!(
+            parse_output("HTTP 429 Too Many Requests", 1, 0).status,
+            IterationStatus::RateLimit
+        ));
+    }
+
+    #[test]
+    fn zero_exit_unknown_status_is_error_code_zero() {
+        let out = parse_output("some unrecognised output", 0, 0);
+        assert!(matches!(out.status, IterationStatus::Error { code: 0 }));
+    }
+
+    #[test]
     fn missing_claude_binary_returns_clear_error() {
         let dir = tempfile::TempDir::new().unwrap();
         std::fs::create_dir(dir.path().join(".autodev")).unwrap();

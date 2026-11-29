@@ -99,6 +99,72 @@ fn summary_records_done_count_after_milestone_complete() {
 }
 
 #[test]
+fn three_consecutive_errors_stop_run() {
+    let dir = fixture_repo("## Milestone 1: setup\n- [ ] Task A\n");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_autodev"))
+        .args(["run", "--max-iterations", "10"])
+        .current_dir(dir.path())
+        .env("CI", "true")
+        .env("MOCK_CLAUDE_OUTPUT", "something went wrong")
+        .env("MOCK_CLAUDE_EXIT", "1")
+        .env("PATH", format!("{}:{}", mock_claude_dir().display(),
+            std::env::var("PATH").unwrap_or_default()))
+        .output().unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("3 consecutive errors"), "stderr: {}", stderr);
+}
+
+#[test]
+fn needs_human_stops_run() {
+    let dir = fixture_repo("## Milestone 1: setup\n- [ ] Task A\n");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_autodev"))
+        .args(["run", "--max-iterations", "5"])
+        .current_dir(dir.path())
+        .env("CI", "true")
+        .env("MOCK_CLAUDE_OUTPUT", "AUTODEV_STATUS: NEEDS_HUMAN")
+        .env("PATH", format!("{}:{}", mock_claude_dir().display(),
+            std::env::var("PATH").unwrap_or_default()))
+        .output().unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("Human input required"), "stderr: {}", stderr);
+}
+
+#[test]
+fn rate_limit_stops_run() {
+    let dir = fixture_repo("## Milestone 1: setup\n- [ ] Task A\n");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_autodev"))
+        .args(["run", "--max-iterations", "5"])
+        .current_dir(dir.path())
+        .env("CI", "true")
+        .env("MOCK_CLAUDE_OUTPUT", "rate limit exceeded")
+        .env("MOCK_CLAUDE_EXIT", "1")
+        .env("PATH", format!("{}:{}", mock_claude_dir().display(),
+            std::env::var("PATH").unwrap_or_default()))
+        .output().unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("Rate limit"), "stderr: {}", stderr);
+}
+
+#[test]
+fn max_iterations_reached_stops_run() {
+    let dir = fixture_repo("## Milestone 1: setup\n- [ ] Task A\n");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_autodev"))
+        .args(["run", "--max-iterations", "2"])
+        .current_dir(dir.path())
+        .env("CI", "true")
+        .env("MOCK_CLAUDE_OUTPUT", "AUTODEV_STATUS: ITERATION_COMPLETE")
+        .env("PATH", format!("{}:{}", mock_claude_dir().display(),
+            std::env::var("PATH").unwrap_or_default()))
+        .output().unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Max iterations"), "output: {}", stdout);
+}
+
+#[test]
 fn run_all_done_stops_cleanly() {
     let dir = fixture_repo("## Milestone 1: setup\n- [x] Task A\n");
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_autodev"))
