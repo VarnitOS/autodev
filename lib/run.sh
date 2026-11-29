@@ -150,7 +150,8 @@ _log_iteration() {
   commit=$(echo "$4" | grep "^AUTODEV_COMMIT:" | sed 's/AUTODEV_COMMIT: /' | head -1)
   result=$(echo "$4" | grep "^AUTODEV_RESULT:" | sed 's/AUTODEV_RESULT: /' | head -1)
 
-  local elapsed=$(( $(date +%s) - $5 ))
+  local elapsed
+  elapsed=$(( $(date +%s) - ${5} ))
 
   printf "%-12s task:   %s\n"   "[$ts]" "${task:-unknown}"
   [ -n "$files"  ] && printf "%-12s files:  %s\n"  "[$ts]" "$files"
