@@ -21,3 +21,42 @@ impl App {
     pub fn push_iteration(&mut self, entry: IterationEntry) { self.iterations.push(entry); }
     pub fn set_milestones(&mut self, ms: Vec<MilestoneSummary>) { self.milestones = ms; }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cost::CostAccumulator;
+
+    #[test]
+    fn push_iteration_stores_entry() {
+        let mut app = App::new("my-project".into(),
+            CostAccumulator::new(crate::cost::get_pricing("sonnet-4.6")));
+        app.push_iteration(IterationEntry {
+            timestamp: "01:42:37".into(),
+            iter_num: 4, max_iter: 50,
+            task: "Implement save_todos()".into(),
+            status: IterationEntryStatus::Done,
+            duration_secs: Some(3),
+            commit_hash: Some("d9a7776".into()),
+        });
+        assert_eq!(app.iterations.len(), 1);
+        assert_eq!(app.iterations[0].commit_hash.as_deref(), Some("d9a7776"));
+    }
+
+    #[test]
+    fn set_milestones_replaces() {
+        let mut app = App::new("x".into(),
+            CostAccumulator::new(crate::cost::get_pricing("sonnet-4.6")));
+        app.set_milestones(vec![
+            MilestoneSummary { name: "persistence".into(), done: 3, total: 4 },
+        ]);
+        assert_eq!(app.milestones[0].done, 3);
+    }
+
+    #[test]
+    fn should_quit_starts_false() {
+        let app = App::new("x".into(),
+            CostAccumulator::new(crate::cost::get_pricing("sonnet-4.6")));
+        assert!(!app.should_quit);
+    }
+}
