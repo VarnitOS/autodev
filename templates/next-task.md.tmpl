@@ -129,7 +129,7 @@ Change `- [ ] <task description> — Acceptance: ...` to `- [x] <task descriptio
 ---
 ## <ISO-TIMESTAMP> <TASK NAME>
 Branch: <branch name>
-Files: <comma-separated list of modified/created files>
+Files: <relative/path1,relative/path2> — comma-separated, no spaces, paths relative to repo root
 Tests: PASS
 Commit: <8-char hash>
 Next: <description of the next task, or "Milestone N complete">
@@ -168,6 +168,8 @@ AUTODEV_TASK: <task name>
 AUTODEV_RESULT: DONE
 AUTODEV_COMMIT: <8-char hash>
 AUTODEV_NEXT: <next task name or milestone status>
+AUTODEV_FILES: <relative/path1,relative/path2>
+AUTODEV_TESTS: <N passed|FAIL>
 ```
 
 **Stop here. Do not begin the next task.**
