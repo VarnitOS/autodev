@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# autodev — autonomous coding system for Claude Code
+set -euo pipefail
+
+AUTODEV_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export AUTODEV_HOME
+
+source "$AUTODEV_HOME/lib/common.sh"
+
+COMMAND="${1:-help}"
+shift 2>/dev/null || true
+
+case "$COMMAND" in
+  init)         source "$AUTODEV_HOME/lib/init.sh";   cmd_init   "$@" ;;
+  plan)         source "$AUTODEV_HOME/lib/plan.sh";   cmd_plan   "$@" ;;
+  run|resume)   source "$AUTODEV_HOME/lib/run.sh";    cmd_run    "$@" ;;
+  status)       source "$AUTODEV_HOME/lib/status.sh"; cmd_status "$@" ;;
+  pause)        echo "autodev paused. Run 'autodev run' to resume. State lives in .autodev/" ;;
+  help|--help|-h) usage; exit 0 ;;
+  --version|-v) echo "autodev 1.0.0"; exit 0 ;;
+  *)
+    echo "Unknown command: $COMMAND"
+    echo "Run 'autodev help' for usage."
+    exit 1
+    ;;
+esac

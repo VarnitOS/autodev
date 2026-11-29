@@ -1,0 +1,33 @@
+# Project Rules
+
+> Managed by autodev. The coding agent reads this file at the start of every iteration.
+> Run `autodev plan "<description>"` to populate with project-specific content.
+
+## Build & Test
+
+```
+CHECK_COMMAND: <fill in after running autodev plan>
+```
+
+## Conventions
+
+- (autodev will fill these in after planning)
+
+## Never Do
+
+- Never commit directly to main
+- Never use `git push --force`
+- Never delete files outside the repository root
+- Never add a new dependency to the lockfile without it being pre-approved here
+- Never read `.env` files, secrets, or credential files
+- Never run destructive shell commands (`rm -rf /`, `DROP TABLE`, etc.)
+
+## Branch Strategy
+
+- autodev works on branches named `autodev/<milestone-slug>`
+- Branches are merged to main only at milestone boundaries (after human review)
+- Each commit on a branch represents one completed task
+
+## Pre-approved Dependencies
+
+- (list any dependencies the agent is allowed to add without asking)
