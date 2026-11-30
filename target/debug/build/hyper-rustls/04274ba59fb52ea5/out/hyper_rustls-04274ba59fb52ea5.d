@@ -1,0 +1,9 @@
+/Users/varriza/Desktop/test-autodev/target/debug/build/hyper-rustls/04274ba59fb52ea5/out/hyper_rustls-04274ba59fb52ea5.d: /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/lib.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/config.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/connector.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/connector/builder.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/stream.rs
+
+/Users/varriza/Desktop/test-autodev/target/debug/build/hyper-rustls/04274ba59fb52ea5/out/libhyper_rustls-04274ba59fb52ea5.rmeta: /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/lib.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/config.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/connector.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/connector/builder.rs /Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/stream.rs
+
+/Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/lib.rs:
+/Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/config.rs:
+/Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/connector.rs:
+/Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/connector/builder.rs:
+/Users/varriza/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-rustls-0.26.0/src/stream.rs:
