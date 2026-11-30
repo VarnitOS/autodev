@@ -61,7 +61,7 @@ pub async fn notify_milestone(ctx: &MilestoneContext, config: &Config) -> anyhow
         let body = {
             let base = format!("{}{}", task_summary,
                 pr_url.as_deref().map(|u| format!(" · PR: {}", u)).unwrap_or_default());
-            if base.len() > 200 { base[..200].to_string() } else { base }
+            truncate_body(&base)
         };
         ntfy::send_ntfy(
             &notify_config.target,
@@ -71,4 +71,38 @@ pub async fn notify_milestone(ctx: &MilestoneContext, config: &Config) -> anyhow
     }
 
     Ok(pr_url)
+}
+
+fn truncate_body(s: &str) -> String {
+    if s.len() <= 200 {
+        return s.to_string();
+    }
+    let end = s.char_indices()
+        .take_while(|(i, _)| *i < 200)
+        .last()
+        .map(|(i, c)| i + c.len_utf8())
+        .unwrap_or(0);
+    s[..end].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncate_body_does_not_panic_on_emoji_at_boundary() {
+        // Each '🎉' is 4 bytes; 50 of them = 200 bytes exactly, 51 = 204 bytes.
+        // Slicing at byte 200 on a 204-byte string would land mid-char and panic.
+        let s: String = "🎉".repeat(51); // 204 bytes
+        let result = truncate_body(&s);
+        assert!(result.len() <= 200, "truncated body exceeds 200 bytes");
+        // Must be valid UTF-8 (from_utf8 would panic if not)
+        assert!(std::str::from_utf8(result.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn truncate_body_leaves_short_strings_unchanged() {
+        let s = "hello";
+        assert_eq!(truncate_body(s), s);
+    }
 }

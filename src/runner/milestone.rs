@@ -46,7 +46,7 @@ pub fn parse_tasks(tasks_path: &Path) -> anyhow::Result<Vec<Milestone>> {
     Ok(milestones)
 }
 
-fn make_slug(name: &str) -> String {
+pub(crate) fn make_slug(name: &str) -> String {
     name.to_ascii_lowercase()
         .chars()
         .map(|c| if c == ' ' { '-' } else { c })

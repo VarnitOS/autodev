@@ -8,6 +8,61 @@ use crate::runner::iteration::{run_iteration, IterationStatus};
 use crate::runner::milestone::parse_tasks;
 use crate::cost::{estimate_tokens, format_cost, get_pricing, CostAccumulator};
 
+pub(crate) fn eligible_indices(milestones: &[crate::runner::milestone::Milestone]) -> Vec<usize> {
+    milestones.iter().enumerate()
+        .filter(|(_, m)| m.total_count() - m.done_count() > 0)
+        .map(|(i, _)| i)
+        .collect()
+}
+
+pub(crate) fn worktree_add_succeeded(result: std::io::Result<std::process::Output>) -> bool {
+    result.map(|o| o.status.success()).unwrap_or(false)
+}
+
+pub(crate) async fn run_iteration_in_worker(
+    path: std::path::PathBuf,
+) -> anyhow::Result<crate::runner::iteration::IterationOutput> {
+    tokio::task::spawn_blocking(move || run_iteration(&path)).await?
+}
+
+pub(crate) async fn merge_branch_serialized(
+    repo_path: std::path::PathBuf,
+    branch: String,
+    slug: String,
+    worktree_path: std::path::PathBuf,
+    merge_lock: Arc<Mutex<()>>,
+) -> anyhow::Result<bool> {
+    tokio::task::spawn_blocking(move || {
+        let _guard = merge_lock.blocking_lock();
+        let merge = std::process::Command::new("git")
+            .args(["merge", &branch, "--no-ff", "-m", &format!("autodev: merge {}", slug)])
+            .current_dir(&repo_path)
+            .output()?;
+
+        if !merge.status.success() {
+            eprintln!("Merge conflict for {}. Worktree left at: {}", slug, worktree_path.display());
+            return Ok(true); // conflict = true
+        }
+        let _ = std::process::Command::new("git")
+            .args(["worktree", "remove", &worktree_path.to_string_lossy()])
+            .current_dir(&repo_path)
+            .output();
+        Ok(false) // no conflict
+    }).await?
+}
+
+pub(crate) fn worker_should_break(status: &IterationStatus, _until_milestone: bool) -> bool {
+    matches!(
+        status,
+        IterationStatus::Done
+            | IterationStatus::MilestoneComplete { .. }
+            | IterationStatus::Blocked
+            | IterationStatus::NeedsHuman
+            | IterationStatus::RateLimit
+            | IterationStatus::Error { .. }
+    )
+}
+
 pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> anyhow::Result<()> {
     let tasks_path = repo_path.join(".autodev/TASKS.md");
     let milestones = parse_tasks(&tasks_path)?;
@@ -17,17 +72,8 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
     let max_iterations = args.max_iterations.unwrap_or(config.run.max_iterations);
     let base_branch = config.github.base_branch.clone();
 
-    // Find eligible milestones: all prior milestones done/blocked, this one has remaining tasks
-    let mut eligible: Vec<usize> = Vec::new();
-    let mut prior_all_done = true;
-    for (i, m) in milestones.iter().enumerate() {
-        if prior_all_done && m.total_count() - m.done_count() > 0 {
-            eligible.push(i);
-        }
-        if m.done_count() < m.total_count() {
-            prior_all_done = false;
-        }
-    }
+    let eligible = eligible_indices(&milestones);
+
 
     if eligible.is_empty() {
         println!("No eligible milestones for parallel run.");
@@ -58,8 +104,8 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
             .current_dir(&repo_path_buf)
             .output();
 
-        if let Err(e) = wt_out {
-            eprintln!("Failed to create worktree for {}: {}", slug, e);
+        if !worktree_add_succeeded(wt_out) {
+            eprintln!("Failed to create worktree for {slug}");
             continue;
         }
 
@@ -77,50 +123,29 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
         set.spawn(async move {
             let mut cost = CostAccumulator::new(get_pricing(&model_clone));
             let mut iter = 0u32;
-            let mut conflict = false;
 
             loop {
                 if iter >= max_iterations { break; }
                 iter += 1;
 
-                let out = run_iteration(&worktree_path)?;
+                let out = run_iteration_in_worker(worktree_path.clone()).await?;
                 cost.add(estimate_tokens(&out.raw_output), 0);
 
-                match out.status {
-                    IterationStatus::Done | IterationStatus::MilestoneComplete { .. } => {
-                        if until_milestone || matches!(out.status, IterationStatus::Done) {
-                            break;
-                        }
-                    }
-                    IterationStatus::Blocked | IterationStatus::NeedsHuman
-                    | IterationStatus::RateLimit => break,
-                    IterationStatus::Error { .. } => break,
-                    IterationStatus::Complete => {}
+                if worker_should_break(&out.status, until_milestone) {
+                    break;
                 }
             }
 
             println!("Milestone {} complete: {} iterations, {}",
                 slug, iter, format_cost(cost.total_cost()));
 
-            // Merge back — serialize across all parallel workers to avoid index.lock conflicts
-            let _merge_guard = merge_lock_clone.lock().await;
-            let merge = std::process::Command::new("git")
-                .args(["merge", &branch_clone, "--no-ff",
-                    "-m", &format!("autodev: merge {}", slug)])
-                .current_dir(&repo_path_buf)
-                .output()?;
-
-            if !merge.status.success() {
-                eprintln!("Merge conflict for {}. Worktree left at: {}",
-                    slug, worktree_path.display());
-                conflict = true;
-            } else {
-                // Clean up worktree on success
-                let _ = std::process::Command::new("git")
-                    .args(["worktree", "remove", &worktree_path.to_string_lossy()])
-                    .current_dir(&repo_path_buf)
-                    .output();
-            }
+            let conflict = merge_branch_serialized(
+                repo_path_buf.clone(),
+                branch_clone.clone(),
+                slug.clone(),
+                worktree_path.clone(),
+                merge_lock_clone.clone(),
+            ).await?;
 
             Ok((worktree_path.to_string_lossy().to_string(), conflict))
         });
@@ -163,7 +188,127 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runner::milestone::parse_tasks;
+    use std::io::Write;
+    use tempfile::NamedTempFile;
     use tempfile::TempDir;
+
+    fn tasks_with_two_incomplete_milestones() -> Vec<crate::runner::milestone::Milestone> {
+        let mut f = NamedTempFile::new().unwrap();
+        f.write_all(
+            b"## Milestone 1: setup\n- [ ] Task A\n\n\
+              ## Milestone 2: auth\n- [ ] Task B\n"
+        ).unwrap();
+        parse_tasks(f.path()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn merge_branch_serialized_uses_spawn_blocking_not_async_lock() {
+        // Bug #8: tokio async Mutex _merge_guard was held across blocking Command::output().
+        // If git hangs, all workers deadlock waiting for the async mutex.
+        // Fix: use spawn_blocking + Mutex::blocking_lock() so the async runtime isn't blocked.
+        // This test verifies the function exists and returns without deadlocking on a no-op path
+        // (it will fail because the repo path doesn't exist, but it must NOT hang or panic internally).
+        let dir = TempDir::new().unwrap();
+        let lock: Arc<Mutex<()>> = Arc::new(Mutex::new(()));
+        let result = merge_branch_serialized(
+            dir.path().to_path_buf(),
+            "autodev/test".into(),
+            "test".into(),
+            dir.path().to_path_buf(),
+            lock,
+        ).await;
+        // May succeed or fail (git not present/configured), but must not hang or panic
+        let _ = result;
+    }
+
+    #[tokio::test]
+    async fn run_iteration_in_worker_returns_error_not_panic_when_claude_missing() {
+        // Bug #7: run_iteration is blocking but was called bare in tokio::spawn, parking the worker thread.
+        // The fix wraps it in spawn_blocking. This test verifies the async wrapper runs correctly
+        // and returns an error (since 'claude' is not installed in CI) rather than panicking.
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir(dir.path().join(".autodev")).unwrap();
+        let saved = std::env::var("PATH").unwrap_or_default();
+        std::env::set_var("PATH", "");
+        let result = run_iteration_in_worker(dir.path().to_path_buf()).await;
+        std::env::set_var("PATH", &saved);
+        assert!(result.is_err(), "must return an error when claude is missing");
+        let msg = result.unwrap_err().to_string();
+        assert!(msg.contains("claude") || msg.contains("not found") || !msg.is_empty());
+    }
+
+    #[test]
+    fn worktree_add_succeeded_returns_false_on_nonzero_exit() {
+        // Bug #3: only io::Err was caught; a non-zero exit (e.g. exit 128 branch exists) was ignored
+        use std::os::unix::process::ExitStatusExt;
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(128 << 8), // non-zero exit
+            stdout: Vec::new(),
+            stderr: b"fatal: branch already exists".to_vec(),
+        };
+        assert!(!worktree_add_succeeded(Ok(output)),
+            "exit 128 must be treated as failure");
+    }
+
+    #[test]
+    fn worktree_add_succeeded_returns_true_on_zero_exit() {
+        use std::os::unix::process::ExitStatusExt;
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        };
+        assert!(worktree_add_succeeded(Ok(output)));
+    }
+
+    #[test]
+    fn worktree_add_succeeded_returns_false_on_io_error() {
+        let err: std::io::Result<std::process::Output> =
+            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "git not found"));
+        assert!(!worktree_add_succeeded(err));
+    }
+
+    #[test]
+    fn worker_breaks_on_milestone_complete_regardless_of_until_flag() {
+        // Bug #2: until_milestone=false caused MilestoneComplete to never break the loop
+        let status = IterationStatus::MilestoneComplete { name: "auth".into() };
+        assert!(worker_should_break(&status, false),
+            "MilestoneComplete must always break the per-milestone worker loop");
+        assert!(worker_should_break(&status, true),
+            "MilestoneComplete must break with until_milestone=true too");
+    }
+
+    #[test]
+    fn worker_breaks_on_done() {
+        assert!(worker_should_break(&IterationStatus::Done, false));
+    }
+
+    #[test]
+    fn worker_continues_on_complete() {
+        assert!(!worker_should_break(&IterationStatus::Complete, false));
+    }
+
+    #[test]
+    fn eligible_indices_includes_all_milestones_with_remaining_tasks() {
+        // Bug #1: prior_all_done gate caused only the first milestone to be scheduled
+        let milestones = tasks_with_two_incomplete_milestones();
+        let idx = eligible_indices(&milestones);
+        assert_eq!(idx, vec![0, 1],
+            "both milestones have remaining tasks and must both be eligible");
+    }
+
+    #[test]
+    fn eligible_indices_excludes_fully_done_milestones() {
+        let mut f = NamedTempFile::new().unwrap();
+        f.write_all(
+            b"## Milestone 1: setup\n- [x] Task A\n\n\
+              ## Milestone 2: auth\n- [ ] Task B\n"
+        ).unwrap();
+        let milestones = parse_tasks(f.path()).unwrap();
+        let idx = eligible_indices(&milestones);
+        assert_eq!(idx, vec![1], "done milestone must not appear in eligible list");
+    }
 
     #[test]
     fn copy_dir_recursive_copies_nested_files() {

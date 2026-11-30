@@ -69,7 +69,9 @@ pub fn load_config(repo_path: &Path) -> anyhow::Result<Config> {
 
     if let Ok(p) = std::env::var("AUTODEV_NOTIFY") {
         let t = std::env::var("AUTODEV_NOTIFY_TARGET").unwrap_or_default();
-        config.notify = Some(NotifyConfig { provider: p, target: t });
+        if !t.is_empty() {
+            config.notify = Some(NotifyConfig { provider: p, target: t });
+        }
     }
 
     Ok(config)
@@ -118,6 +120,22 @@ base_branch = "develop"
         assert_eq!(notify.provider, "ntfy");
         assert_eq!(notify.target, "my-topic");
         assert_eq!(config.github.base_branch, "develop");
+    }
+
+    #[test]
+    fn empty_notify_target_env_var_is_not_stored() {
+        // AUTODEV_NOTIFY_TARGET="" should not create a NotifyConfig — ntfy would POST to bare https://ntfy.sh/
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join(".autodev")).unwrap();
+        // Serialize env-var mutation to avoid interference with parallel tests
+        static ENV_MU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = ENV_MU.lock().unwrap();
+        std::env::set_var("AUTODEV_NOTIFY", "ntfy");
+        std::env::set_var("AUTODEV_NOTIFY_TARGET", "");
+        let config = load_config(dir.path()).unwrap();
+        std::env::remove_var("AUTODEV_NOTIFY");
+        std::env::remove_var("AUTODEV_NOTIFY_TARGET");
+        assert!(config.notify.is_none(), "empty target must not produce a NotifyConfig");
     }
 
     #[test]

@@ -59,7 +59,6 @@ pub(crate) fn parse_output(raw: &str, exit_code: i32, duration_secs: u64) -> Ite
         if lower.contains("rate") && lower.contains("limit")
             || lower.contains("quota")
             || lower.contains("429")
-            || lower.contains("usage")
         {
             IterationStatus::RateLimit
         } else {
@@ -215,6 +214,16 @@ mod tests {
     fn zero_exit_unknown_status_is_error_code_zero() {
         let out = parse_output("some unrecognised output", 0, 0);
         assert!(matches!(out.status, IterationStatus::Error { code: 0 }));
+    }
+
+    #[test]
+    fn usage_alone_does_not_trigger_rate_limit() {
+        // "usage" appears in ordinary token-count lines; only rate+limit combos should trigger
+        let out = parse_output("Token usage: 1000 input tokens\n", 1, 0);
+        assert!(
+            matches!(out.status, IterationStatus::Error { .. }),
+            "\"usage\" alone must not trigger RateLimit; got {:?}", out.status
+        );
     }
 
     #[test]

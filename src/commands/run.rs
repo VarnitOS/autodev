@@ -17,6 +17,15 @@ pub struct RunArgs {
     pub cost_model: Option<String>,
 }
 
+fn milestone_notification_slug(name: &str) -> String {
+    crate::runner::milestone::make_slug(name)
+}
+
+fn reset_consecutive_counts(blocked: &mut u32, errors: &mut u32) {
+    *blocked = 0;
+    *errors = 0;
+}
+
 pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
     let config = load_config(repo_path).context("loading config")?;
 
@@ -96,8 +105,8 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
                     (IterationEntryStatus::Blocked, consecutive_blocked >= 2)
                 }
                 IterationStatus::MilestoneComplete { ref name } => {
-                    consecutive_blocked = 0;
-                    let slug = name.to_ascii_lowercase().replace(' ', "-");
+                    reset_consecutive_counts(&mut consecutive_blocked, &mut consecutive_errors);
+                    let slug = milestone_notification_slug(name);
                     app.pending_notifications.push((slug, name.clone()));
                     (IterationEntryStatus::Done, until_milestone)
                 }
@@ -190,12 +199,12 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
                 }
                 IterationStatus::MilestoneComplete { name } => {
                     println!("\n✓ Milestone complete: {}", name);
-                    consecutive_blocked = 0;
+                    reset_consecutive_counts(&mut consecutive_blocked, &mut consecutive_errors);
                     done_count += 1;
 
                     let ctx = crate::notify::MilestoneContext {
                         repo_path: repo_path.to_path_buf(),
-                        milestone_slug: name.to_ascii_lowercase().replace(' ', "-"),
+                        milestone_slug: milestone_notification_slug(&name),
                         milestone_display: name.clone(),
                         base_branch: config.github.base_branch.clone(),
                     };
@@ -234,4 +243,32 @@ pub async fn cmd_run(args: RunArgs, repo_path: &Path) -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn milestone_notification_slug_strips_non_alphanumeric() {
+        // milestone_notification_slug must use make_slug so "setup: auth" -> "setup-auth",
+        // not "setup:-auth" which git would reject as a branch name
+        assert_eq!(milestone_notification_slug("setup: auth"), "setup-auth");
+    }
+
+    #[test]
+    fn milestone_notification_slug_handles_specials() {
+        assert_eq!(milestone_notification_slug("Phase 1: Init & Setup!"), "phase-1-init--setup");
+    }
+
+    #[test]
+    fn reset_consecutive_counts_clears_both_on_milestone_complete() {
+        // Both counters must be cleared so stale error state from one milestone doesn't
+        // trigger a premature abort in the next milestone
+        let mut blocked = 2u32;
+        let mut errors = 2u32;
+        reset_consecutive_counts(&mut blocked, &mut errors);
+        assert_eq!(blocked, 0);
+        assert_eq!(errors, 0);
+    }
 }
