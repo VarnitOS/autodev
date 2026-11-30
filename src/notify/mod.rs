@@ -78,7 +78,7 @@ fn truncate_body(s: &str) -> String {
         return s.to_string();
     }
     let end = s.char_indices()
-        .take_while(|(i, _)| *i < 200)
+        .take_while(|(i, c)| i + c.len_utf8() <= 200)
         .last()
         .map(|(i, c)| i + c.len_utf8())
         .unwrap_or(0);
@@ -104,5 +104,20 @@ mod tests {
     fn truncate_body_leaves_short_strings_unchanged() {
         let s = "hello";
         assert_eq!(truncate_body(s), s);
+    }
+
+    #[test]
+    fn truncate_body_does_not_exceed_200_bytes_when_multibyte_char_straddles_boundary() {
+        // 197 ASCII bytes + 4-byte emoji starting at byte 197; total > 200.
+        // The buggy condition `*i < 200` passes the emoji (start 197 < 200) and
+        // sets end = 201, violating the ≤ 200 byte contract.
+        let s = "a".repeat(197) + "🎉extra";
+        let result = truncate_body(&s);
+        assert!(
+            result.len() <= 200,
+            "result was {} bytes, expected ≤ 200",
+            result.len()
+        );
+        assert!(std::str::from_utf8(result.as_bytes()).is_ok());
     }
 }

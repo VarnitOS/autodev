@@ -15,8 +15,11 @@ pub(crate) fn eligible_indices(milestones: &[crate::runner::milestone::Milestone
         .collect()
 }
 
-pub(crate) fn worktree_add_succeeded(result: std::io::Result<std::process::Output>) -> bool {
-    result.map(|o| o.status.success()).unwrap_or(false)
+pub(crate) fn worktree_add_succeeded(result: std::io::Result<std::process::Output>) -> (bool, Vec<u8>) {
+    match result {
+        Ok(o) => (o.status.success(), o.stderr),
+        Err(_) => (false, Vec::new()),
+    }
 }
 
 pub(crate) async fn run_iteration_in_worker(
@@ -104,7 +107,11 @@ pub async fn run_parallel(repo_path: &Path, args: &RunArgs, config: &Config) -> 
             .current_dir(&repo_path_buf)
             .output();
 
-        if !worktree_add_succeeded(wt_out) {
+        let (wt_ok, wt_stderr) = worktree_add_succeeded(wt_out);
+        if !wt_ok {
+            if !wt_stderr.is_empty() {
+                eprintln!("git worktree add: {}", String::from_utf8_lossy(&wt_stderr).trim_end());
+            }
             eprintln!("Failed to create worktree for {slug}");
             continue;
         }
@@ -239,6 +246,26 @@ mod tests {
     }
 
     #[test]
+    fn worktree_add_succeeded_preserves_stderr_on_failure() {
+        // Bug B: the old implementation dropped o.stderr, leaving operators with no
+        // reason when `git worktree add` exits 128.  The fix returns stderr bytes so
+        // the caller can log them.
+        use std::os::unix::process::ExitStatusExt;
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(128 << 8),
+            stdout: Vec::new(),
+            stderr: b"fatal: '/some/path' is not a valid path".to_vec(),
+        };
+        let (ok, stderr) = worktree_add_succeeded(Ok(output));
+        assert!(!ok);
+        assert_eq!(
+            stderr,
+            b"fatal: '/some/path' is not a valid path",
+            "stderr must be returned, not discarded"
+        );
+    }
+
+    #[test]
     fn worktree_add_succeeded_returns_false_on_nonzero_exit() {
         // Bug #3: only io::Err was caught; a non-zero exit (e.g. exit 128 branch exists) was ignored
         use std::os::unix::process::ExitStatusExt;
@@ -247,7 +274,7 @@ mod tests {
             stdout: Vec::new(),
             stderr: b"fatal: branch already exists".to_vec(),
         };
-        assert!(!worktree_add_succeeded(Ok(output)),
+        assert!(!worktree_add_succeeded(Ok(output)).0,
             "exit 128 must be treated as failure");
     }
 
@@ -259,14 +286,14 @@ mod tests {
             stdout: Vec::new(),
             stderr: Vec::new(),
         };
-        assert!(worktree_add_succeeded(Ok(output)));
+        assert!(worktree_add_succeeded(Ok(output)).0);
     }
 
     #[test]
     fn worktree_add_succeeded_returns_false_on_io_error() {
         let err: std::io::Result<std::process::Output> =
             Err(std::io::Error::new(std::io::ErrorKind::NotFound, "git not found"));
-        assert!(!worktree_add_succeeded(err));
+        assert!(!worktree_add_succeeded(err).0);
     }
 
     #[test]
